@@ -1,0 +1,6 @@
+@FoodDeliveryMenu_OrderSystem_HostAddress = http://localhost:5122
+
+GET {{FoodDeliveryMenu_OrderSystem_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
