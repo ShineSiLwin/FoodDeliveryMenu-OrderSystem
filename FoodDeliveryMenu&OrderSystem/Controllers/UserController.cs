@@ -2,6 +2,8 @@
 using FoodDeliveryMenu_OrderSystem2.AppDbContextModels;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using static FoodDeliveryMenu_OrderSystem.Models.OrderrequestModel;
 
 namespace FoodDeliveryMenu_OrderSystem.Controllers
 {
@@ -14,36 +16,79 @@ namespace FoodDeliveryMenu_OrderSystem.Controllers
         [HttpGet]
         public IActionResult GetAllUser()
         {
-            List<TblUser> users = _db.TblUsers.ToList();
-            return Ok(users);
-        }
+            
+            var users = _db.TblUsers
+                            .Include(u => u.TblOrders)
+                            .ToList();
 
+            
+            var userDtos = users.Select(user => new UserResponseDto
+            {
+                UserId = user.UserId,
+                UserName = user.UserName,
+                Email = user.Email,
+                Phone = user.Phone,
+                Address = user.Address,
+                OrderHistory = user.TblOrders.Select(order => new OrderHistoryDto
+                {
+                    OrderId = order.OrderId, 
+                    OrderDate = order.CreatedAt,
+                    TotalAmount = order.TotalPrice
+
+                }).ToList()
+            }).ToList();
+
+            return Ok(userDtos);
+        }
         [HttpGet("{id}")]
         public IActionResult GetUserById(int id)
         {
-            TblUser user = _db.TblUsers.FirstOrDefault(u => u.UserId == id);
+            
+            var user = _db.TblUsers
+                            .Include(u => u.TblOrders)
+                            .FirstOrDefault(u => u.UserId == id);
+
+        
             if (user is null)
             {
                 return NotFound("User not found");
             }
-            return Ok(user);
+
+            var userDto = new UserResponseDto
+            {
+                UserId = user.UserId,
+                UserName = user.UserName,
+                Email = user.Email,
+                Phone = user.Phone,
+                Address = user.Address,
+                OrderHistory = user.TblOrders.Select(order => new OrderHistoryDto
+                {
+                    OrderId = order.OrderId,
+                    OrderDate = order.CreatedAt,
+                    TotalAmount = order.TotalPrice
+                }).ToList()
+            };
+
+           
+            return Ok(userDto);
         }
 
         [HttpPost]
-        public IActionResult CreateUser(TblUser user)
+        public IActionResult CreateUser(UserRequestModel requestModel)
         {
-            UserRequestModel userModel = new UserRequestModel
+            TblUser user = new TblUser
             {
-                UserName = user.UserName,
-                Email = user.Email,
-                Password = user.Password,
-                Phone = user.Phone,
-                Address = user.Address,
-                Created_at = DateTime.Now
+                UserName = requestModel.UserName,
+                Email = requestModel.Email,
+                Password = requestModel.Password,
+                Phone = requestModel.Phone,
+                Address = requestModel.Address,
+                CreatedAt = DateTime.Now 
             };
 
             _db.TblUsers.Add(user);
-            _db.SaveChanges();
+            int result = _db.SaveChanges();
+
             return StatusCode(201, new UserResponseModel { isSuccess = true, Message = "User created successfully" });
         }
 
@@ -64,6 +109,71 @@ namespace FoodDeliveryMenu_OrderSystem.Controllers
 
             _db.SaveChanges();
             return Ok(new UserResponseModel { isSuccess = true, Message = "User updated successfully" });
+        }
+
+
+        [HttpPatch("{id}")]
+        public IActionResult PatchUser(int id, UserPatchRequestModel requestModel)
+        {
+           
+            var item = _db.TblUsers.FirstOrDefault(x => x.UserId == id);
+            if (item is null)
+            {
+                return NotFound(new UserUpdateResponseModel
+                {
+                    IsSuccess = false,
+                    Message = "User not found"
+                });
+            }
+
+            int count = 0;
+
+            
+            if (!string.IsNullOrEmpty(requestModel.UserName) && requestModel.UserName != "string")
+            {
+                count++;
+                item.UserName = requestModel.UserName;
+            }
+            if (!string.IsNullOrEmpty(requestModel.Email) && requestModel.Email != "string")
+            {
+                count++;
+                item.Email = requestModel.Email;
+            }
+            if (!string.IsNullOrEmpty(requestModel.Password) && requestModel.Password != "string")
+            {
+                count++;
+                item.Password = requestModel.Password;
+            }
+            if (requestModel.Phone > 0) 
+            {
+                count++;
+                item.Phone = requestModel.Phone;
+            }
+            if (!string.IsNullOrEmpty(requestModel.Address) && requestModel.Address != "string")
+            {
+                count++;
+                item.Address = requestModel.Address;
+            }
+
+          
+            if (count == 0)
+            {
+                return BadRequest(new UserUpdateResponseModel
+                {
+                    IsSuccess = false,
+                    Message = "Invalid data. No fields provided for update."
+                });
+            }
+
+            
+            var result = _db.SaveChanges();
+
+            return Ok(new UserUpdateResponseModel
+            {
+                IsSuccess = true, 
+                Message = result > 0 ? "User updated successfully" : "No changes saved (Data is identical)",
+                Data = item 
+            });
         }
 
         [HttpDelete("{id}")]

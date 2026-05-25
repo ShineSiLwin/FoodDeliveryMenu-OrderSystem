@@ -91,6 +91,86 @@ namespace FoodDeliveryMenu_OrderSystem.Controllers
             return Ok(new MenuItemResponseModel { isSuccess = true, Message = "Menu item updated successfully" });
         }
 
+        [HttpPatch("{id}")]
+        public IActionResult PatchMenuItem(int id, MenuItemPatchRequestModel requestModel)
+        {
+           
+            var item = _db.TblMenuItems.FirstOrDefault(x => x.MenuId == id);
+            if (item is null)
+            {
+                return NotFound(new MenuItemUpdateResponseModel
+                {
+                    IsSuccess = false,
+                    Message = "Menu item not found"
+                });
+            }
+
+            int count = 0;
+
+           
+            if (requestModel.CategoryId.HasValue && requestModel.CategoryId > 0)
+            {
+                count++;
+                item.CategoryId = requestModel.CategoryId;
+            }
+
+           
+            if (!string.IsNullOrEmpty(requestModel.Name) && requestModel.Name != "string")
+            {
+                count++;
+                item.Name = requestModel.Name;
+            }
+
+           
+            if (!string.IsNullOrEmpty(requestModel.Description) && requestModel.Description != "string")
+            {
+                count++;
+                item.Description = requestModel.Description;
+            }
+
+        
+            if (requestModel.Price.HasValue)
+            {
+                count++;
+                item.Price = requestModel.Price;
+            }
+
+
+            if (!string.IsNullOrEmpty(requestModel.ImageUrl) && requestModel.ImageUrl != "string")
+            {
+                count++;
+                item.ImageUrl = requestModel.ImageUrl;
+            }
+
+            
+            if (requestModel.IsAvailable.HasValue)
+            {
+                count++;
+                item.IsAvailable = requestModel.IsAvailable;
+            }
+
+           
+            if (count == 0)
+            {
+                return BadRequest(new MenuItemUpdateResponseModel
+                {
+                    IsSuccess = false,
+                    Message = "No valid fields provided for update."
+                });
+            }
+
+           
+            var result = _db.SaveChanges();
+
+            
+            return Ok(new MenuItemUpdateResponseModel
+            {
+                IsSuccess = true,
+                Message = result > 0 ? "Menu item updated successfully" : "No changes saved",
+                Data = item
+            });
+        }
+
         [HttpDelete("{id}")]
         public IActionResult DeleteMenuItem(int id)
         {

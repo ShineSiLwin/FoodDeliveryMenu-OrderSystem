@@ -2,6 +2,7 @@
 using FoodDeliveryMenu_OrderSystem2.AppDbContextModels;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace FoodDeliveryMenu_OrderSystem.Controllers
 {
@@ -14,19 +15,59 @@ namespace FoodDeliveryMenu_OrderSystem.Controllers
         [HttpGet]
         public IActionResult GetAllCategory()
         {
-            List<TblCategory> categories = _db.TblCategories.ToList();
-            return Ok(categories);
+           
+            var categories = _db.TblCategories
+                                .Include(c => c.TblMenuItems)
+                                .ToList();
+
+        
+            var categoryDtos = categories.Select(cat => new CategoryResponseDto
+            {
+                CategoryId = cat.CategoryId,
+                CategoryName = cat.CategoryName,
+                ImageUrl = cat.ImageUrl,
+                CreatedAt = cat.CreatedAt,
+                MenuItems = cat.TblMenuItems.Select(item => new MenuItemDto
+                {
+                    MenuItemId = item.MenuId,
+                    MenuItemName = item.Name, 
+                    Price = item.Price
+                }).ToList()
+            }).ToList();
+
+            return Ok(categoryDtos);
         }
 
         [HttpGet("{id}")]
         public IActionResult GetCategory(int id)
         {
-            TblCategory category = _db.TblCategories.FirstOrDefault(c => c.CategoryId == id);
+         
+            var category = _db.TblCategories
+                                .Include(c => c.TblMenuItems)
+                                .FirstOrDefault(c => c.CategoryId == id);
+
+          
             if (category is null)
             {
                 return NotFound("Category not found");
             }
-            return Ok(category);
+
+            var categoryDto = new CategoryResponseDto
+            {
+                CategoryId = category.CategoryId,
+                CategoryName = category.CategoryName,
+                ImageUrl = category.ImageUrl,
+                CreatedAt = category.CreatedAt,
+                MenuItems = category.TblMenuItems.Select(item => new MenuItemDto
+                {
+                    MenuItemId = item.MenuId,
+                    MenuItemName = item.Name, 
+                    Price = item.Price
+                }).ToList()
+            };
+
+  
+            return Ok(categoryDto);
         }
 
         [HttpPost]
@@ -61,18 +102,89 @@ namespace FoodDeliveryMenu_OrderSystem.Controllers
             return Ok(new CategoryResponseModel { isSuccess = true, Message = "Category updated successfully" });
         }
 
+        [HttpPatch("{id}")]
+        public IActionResult PatchCategory(int id, CategoryPatchRequestModel requestModel)
+        {
+           
+            var item = _db.TblCategories.FirstOrDefault(x => x.CategoryId == id);
+            if (item is null)
+            {
+                return NotFound(new CategoryUpdateResponseModel
+                {
+                    IsSuccess = false,
+                    Message = "Category not found"
+                });
+            }
+
+            int count = 0;
+
+           
+            if (!string.IsNullOrEmpty(requestModel.CategoryName) && requestModel.CategoryName != "string")
+            {
+                count++;
+                item.CategoryName = requestModel.CategoryName;
+            }
+
+         
+            if (!string.IsNullOrEmpty(requestModel.ImageUrl) && requestModel.ImageUrl != "string")
+            {
+                count++;
+                item.ImageUrl = requestModel.ImageUrl;
+            }
+
+      
+            if (count == 0)
+            {
+                return BadRequest(new CategoryUpdateResponseModel
+                {
+                    IsSuccess = false,
+                    Message = "No valid fields provided for update."
+                });
+            }
+
+         
+            var result = _db.SaveChanges();
+
+         
+            return Ok(new CategoryUpdateResponseModel
+            {
+                IsSuccess = true,
+                Message = result > 0 ? "Category updated successfully" : "No changes saved",
+                Data = item 
+            });
+        }
+
         [HttpDelete("{id}")]
         public IActionResult DeleteCategory(int id)
         {
+            
             TblCategory category = _db.TblCategories.FirstOrDefault(c => c.CategoryId == id);
             if (category is null)
             {
                 return NotFound("Category not found");
             }
 
+          
+            bool hasLinkedItems = _db.TblMenuItems.Any(item => item.CategoryId == id);
+
+            if (hasLinkedItems)
+            {
+                
+                return BadRequest(new CategoryResponseModel
+                {
+                    isSuccess = false,
+                    Message = "Cannot delete category. There are still menu items existing under this category."
+                });
+            }
+
             _db.TblCategories.Remove(category);
             _db.SaveChanges();
-            return Ok(new CategoryResponseModel { isSuccess = true, Message = "Category deleted successfully" });
+
+            return Ok(new CategoryResponseModel
+            {
+                isSuccess = true,
+                Message = "Category deleted successfully"
+            });
         }
     }
 }

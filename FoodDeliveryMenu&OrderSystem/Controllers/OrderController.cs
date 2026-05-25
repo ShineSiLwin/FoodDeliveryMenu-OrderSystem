@@ -11,43 +11,79 @@ namespace FoodDeliveryMenu_OrderSystem.Controllers
     public class OrderController : ControllerBase
     {
         private readonly AppDbContext _db = new AppDbContext();
+
         [HttpPost]
-        public IActionResult CreateOrder( OrderRequestModel request)
+        public IActionResult CreateOrder(OrderRequestModel request)
         {
-            if(request.UserId == 0) {
-            
-            return Ok(new OrderUserResponseModel { isSuccess = false, Message = "Invalid user ID" });
+           
+            if (request.UserId == 0)
+            {
+                return BadRequest(new { isSuccess = false, Message = "Invalid user ID" });
             }
+
+            
+            if (request.OrderItems is null || !request.OrderItems.Any())
+            {
+                return BadRequest(new { isSuccess = false, Message = "Order must contain at least one item." });
+            }
+
+            decimal calculatedTotalPrice = 0;
+            var orderItemsList = new List<TblOrderItem>();
+
+         
+            foreach (var item in request.OrderItems)
+            {
+               
+                var menuItem = _db.TblMenuItems.FirstOrDefault(m => m.MenuId == item.MenuId);
+
+                if (menuItem is null)
+                {
+                    return NotFound(new { isSuccess = false, Message = $"Menu item with ID {item.MenuId} not found." });
+                }
+
+                
+                decimal itemPrice = menuItem.Price ?? 0;
+
+               
+                calculatedTotalPrice += itemPrice * item.Quantity;
+
+                
+                orderItemsList.Add(new TblOrderItem
+                {
+                    MenuItemId = item.MenuId,
+                    Quantity = item.Quantity,
+                    Price = itemPrice 
+                });
+            }
+
 
             var newOrder = new TblOrder
             {
                 UserId = request.UserId,
-                TotalPrice = request.TotalPrice,
+                TotalPrice = calculatedTotalPrice, 
                 DeliveryAddress = request.DeliveryAddress,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = DateTime.Now
             };
 
             _db.TblOrders.Add(newOrder);
-            _db.SaveChanges(); 
+            _db.SaveChanges();
 
-            
-            if (request.OrderItems != null)
+         
+            foreach (var orderItem in orderItemsList)
             {
-                foreach (var item in request.OrderItems)
-                {
-                    var newOrderItem = new TblOrderItem
-                    {
-                        OrderId = newOrder.OrderId,
-                        MenuItemId = item.MenuId,
-                        Quantity = item.Quantity,
-                        Price = item.Price
-                    };
-                    _db.TblOrderItems.Add(newOrderItem);
-                }
-                _db.SaveChanges(); 
+                orderItem.OrderId = newOrder.OrderId;
+                _db.TblOrderItems.Add(orderItem);
             }
+            _db.SaveChanges();
 
-            return Ok(new { isSuccess = true, Message = "Order created successfully", OrderId = newOrder.OrderId });
+           
+            return Ok(new
+            {
+                isSuccess = true,
+                Message = "Order created successfully",
+                OrderId = newOrder.OrderId,
+                TotalPrice = calculatedTotalPrice 
+            });
         }
 
         [HttpGet]
@@ -55,13 +91,23 @@ namespace FoodDeliveryMenu_OrderSystem.Controllers
         {
             
             var orders = _db.TblOrders
+                .Include(o => o.TblOrderItems)
                 .Select(o => new OrderResponseModel
                 {
                     OrderId = o.OrderId,
-                    UserId = o.UserId ,
-                    TotalPrice = o.TotalPrice,
+                    UserId = o.UserId,
+              
                     DeliveryAddress = o.DeliveryAddress,
-                    CreatedAt = o.CreatedAt
+                    CreatedAt = o.CreatedAt ?? DateTime.Now,
+
+                   
+                    OrderItems = o.TblOrderItems.Select(i => new OrderItemResponseModel
+                    {
+                        OrderItemsId = i.OrderItemsId,
+                        MenuId = i.MenuItemId,
+                        Quantity = i.Quantity,
+                        Price = i.Price 
+                    }).ToList()
                 }).ToList();
 
             return Ok(orders);
